@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Responsive Image Gallery with Lightbox & Filters</title>
+<style>
+  :root{
+    --bg:#0f0f11;
+    --card:#17181b;
+    --accent:#f2a93b;
+    --text:#e9e9ef;
+    --muted:#a9adba;
+    --chip:#23252a;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0; font-family:system-ui,-apple-system,Segoe UI,Roboto,Ubuntu,'Helvetica Neue',Arial;
+    color:var(--text); background:linear-gradient(180deg,#0d0e10,#111317 50%,#0f0f11);
+  }
+  header{
+    padding:28px 20px 10px; text-align:center;
+  }
+  h1{margin:.2rem 0 .4rem; font-weight:700; letter-spacing:.3px;}
+  p.sub{margin:0;color:var(--muted)}
+  .toolbar{
+    display:flex; gap:10px; flex-wrap:wrap; justify-content:center;
+    padding:16px 14px 8px;
+  }
+  .btn{
+    border:1px solid transparent; background:var(--chip); color:var(--text);
+    padding:10px 14px; border-radius:999px; cursor:pointer; font-weight:600;
+    transition:transform .15s ease, background .2s ease, border-color .2s ease;
+    user-select:none;
+  }
+  .btn:hover{transform:translateY(-1px); background:#2a2d33}
+  .btn.active{border-color:var(--accent); box-shadow:0 0 0 2px color-mix(in oklab, var(--accent) 35%, transparent)}
+  .filters{margin-top:6px}
+  .filters .btn{font-size:.95rem}
+  .effects .btn{font-size:.9rem; color:var(--muted)}
+  .effects .btn.active{color:var(--text)}
+  main{padding:10px 14px 60px; max-width:1200px; margin:0 auto}
+  .grid{
+    display:grid; gap:14px;
+    grid-template-columns:repeat(auto-fit,minmax(180px,1fr));
+  }
+  figure.card{
+    margin:0; background:var(--card); border-radius:14px; overflow:hidden; position:relative;
+    border:1px solid #23252a; transition:border-color .25s ease, transform .2s ease;
+  }
+  figure.card:hover{border-color:#2f3239; transform:translateY(-2px)}
+  .thumb{
+    width:100%; aspect-ratio:4/3; object-fit:cover; display:block;
+    transition:transform .4s ease, filter .3s ease, opacity .25s ease;
+  }
+  figure.card:hover .thumb{transform:scale(1.04)}
+  .badge{
+    position:absolute; top:10px; left:10px; background:rgba(0,0,0,.45);
+    padding:6px 10px; border-radius:999px; font-size:.8rem; backdrop-filter:blur(6px);
+    border:1px solid rgba(255,255,255,.12)
+  }
+  figcaption{
+    padding:10px 12px 12px; font-size:.93rem; color:var(--muted);
+    display:flex; align-items:center; justify-content:space-between; gap:8px;
+  }
+  .zoom-hint{font-size:.8rem; color:#c7c9d3}
+  /* Lightbox */
+  .lightbox{
+    position:fixed; inset:0; background:rgba(0,0,0,.85);
+    display:none; align-items:center; justify-content:center; z-index:50;
+  }
+  .lightbox.open{display:flex; animation:fadeIn .18s ease}
+  @keyframes fadeIn{from{opacity:0} to{opacity:1}}
+  .lb-wrap{
+    max-width:min(92vw,1100px); max-height:84vh; position:relative;
+  }
+  .lb-img{
+    width:100%; height:auto; max-height:84vh; border-radius:14px;
+    box-shadow:0 20px 70px rgba(0,0,0,.55); object-fit:contain;
+  }
+  .lb-caption{
+    text-align:center; margin-top:10px; color:#dcdde4; font-size:.95rem
+  }
+  .nav{
+    position:absolute; top:50%; translate:0 -50%; display:flex; align-items:center; gap:8px;
+  }
+  .nav button{
+    width:44px; height:44px; border-radius:50%; border:1px solid rgba(255,255,255,.22);
+    background:rgba(20,20,24,.55); color:#fff; cursor:pointer;
+    display:grid; place-items:center; font-size:20px;
+    transition:transform .15s ease, background .2s ease;
+  }
+  .nav button:hover{transform:scale(1.06); background:rgba(28,28,32,.75)}
+  .prev{left:-62px}
+  .next{right:-62px}
+  .close{
+    position:absolute; top:-56px; right:-6px;
+    width:42px;height:42px;border-radius:50%;
+    border:1px solid rgba(255,255,255,.25); background:rgba(20,20,24,.6);
+    color:#fff; font-size:22px; display:grid; place-items:center; cursor:pointer;
+  }
+  @media (max-width:700px){
+    .prev{left:-2px} .next{right:-2px}
+    .close{top:-52px; right:0}
+  }
+  /* Hide items when filtered */
+  .card[hidden]{display:none !important}
+  /* Effect toggles */
+  .effect-grayscale .thumb{filter:grayscale(100%)}
+  .effect-sepia .thumb{filter:sepia(80%)}
+  .effect-contrast .thumb{filter:contrast(1.2) saturate(1.1)}
+</style>
+</head>
+<body>
+  <header>
+    <h1>Gallery • Lightbox • Filters</h1>
+    <p class="sub">Hover to zoom · Click to open · Use ← → or swipe · ESC to close</p>
+    <div class="toolbar filters" role="toolbar" aria-label="Category filters">
+      <button class="btn active" data-filter="all">All</button>
+      <button class="btn" data-filter="nature">Nature</button>
+      <button class="btn" data-filter="city">City</button>
+      <button class="btn" data-filter="people">People</button>
+      <button class="btn" data-filter="spiritual">Spiritual</button>
+    </div>
+    <div class="toolbar effects" role="toolbar" aria-label="Visual effects">
+      <button class="btn" data-effect="grayscale">Grayscale</button>
+      <button class="btn" data-effect="sepia">Sepia</button>
+      <button class="btn" data-effect="contrast">High Contrast</button>
+      <button class="btn active" data-effect="none">No Effect</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="grid" id="grid" aria-live="polite">
+      <!-- Cards (use any image URLs; picsum placeholders shown) -->
+      <!-- Add more by copying a figure and changing data-category/src/caption -->
+      <figure class="card" data-category="spiritual" tabindex="0">
+        <img class="thumb" src="diya.jpg" alt="Diya and flowers" />
+        <span class="badge">Spiritual</span>
+        <figcaption>
+          Diya and Marigold
+          <span class="zoom-hint">Click to view</span>
+        </figcaption>
+      </figure>
+
+      <figure class="card" data-category="nature" tabindex="0">
+        <img class="thumb" src="https://images.unsplash.com/photo-1500530855697-b586d89ba3ee?q=80&w=1200" alt="Misty mountains" />
+        <span class="badge">Nature</span>
+        <figcaption>Misty Mountains <span class="zoom-hint">Click to view</span></figcaption>
+      </figure>
+
+      <figure class="card" data-category="city" tabindex="0">
+        <img class="thumb" src="https://images.unsplash.com/photo-1467269204594-9661b134dd2b?q=80&w=1200" alt="City skyline at night" />
+        <span class="badge">City</span>
+        <figcaption>Skyline at Night <span class="zoom-hint">Click to view</span></figcaption>
+      </figure>
+
+      <figure class="card" data-category="people" tabindex="0">
+        <img class="thumb" src="https://images.unsplash.com/photo-1544006659-f0b21884ce1d?q=80&w=1200" alt="Portrait in sunlight" />
+        <span class="badge">People</span>
+        <figcaption>Portrait Glow <span class="zoom-hint">Click to view</span></figcaption>
+      </figure>
+
+      <figure class="card" data-category="nature" tabindex="0">
+        <img class="thumb" src="https://images.unsplash.com/photo-1501785888041-af3ef285b470?q=80&w=1200" alt="Forest path" />
+        <span class="badge">Nature</span>
+        <figcaption>Forest Path <span class="zoom-hint">Click to view</span></figcaption>
+      </figure>
+
+      <figure class="card" data-category="spiritual" tabindex="0">
+        <img class="thumb" src="temple.jpg" alt="Temple bells" />
+        <span class="badge">Spiritual</span>
+        <figcaption>Temple Bells <span class="zoom-hint">Click to view</span></figcaption>
+      </figure>
+
+      <figure class="card" data-category="city" tabindex="0">
+        <img class="thumb" src="https://images.unsplash.com/photo-1469474968028-56623f02e42e?q=80&w=1200" alt="Old city street" />
+        <span class="badge">City</span>
+        <figcaption>Old Street <span class="zoom-hint">Click to view</span></figcaption>
+      </figure>
+
+      <figure class="card" data-category="people" tabindex="0">
+        <img class="thumb" src="https://images.unsplash.com/photo-1547425260-76bcadfb4f2c?q=80&w=1200" alt="Smiling friends" />
+        <span class="badge">People</span>
+        <figcaption>Smiling Friends <span class="zoom-hint">Click to view</span></figcaption>
+      </figure>
+
+      <figure class="card" data-category="nature" tabindex="0">
+        <img class="thumb" src="https://images.unsplash.com/photo-1502082553048-f009c37129b9?q=80&w=1200" alt="Ocean waves" />
+        <span class="badge">Nature</span>
+        <figcaption>Ocean Waves <span class="zoom-hint">Click to view</span></figcaption>
+      </figure>
+    </section>
+  </main>
+
+  <!-- Lightbox -->
+  <div class="lightbox" id="lightbox" aria-modal="true" role="dialog" aria-label="Image viewer">
+    <div class="lb-wrap">
+      <img id="lbImg" class="lb-img" src="" alt="" />
+      <div class="lb-caption" id="lbCap"></div>
+      <div class="nav prev"><button id="prevBtn" aria-label="Previous">❮</button></div>
+      <div class="nav next"><button id="nextBtn" aria-label="Next">❯</button></div>
+      <button class="close" id="closeBtn" aria-label="Close">✕</button>
+    </div>
+  </div>
+
+<script>
+  (function(){
+    const grid = document.getElementById('grid');
+    const cards = Array.from(grid.querySelectorAll('.card'));
+    const filterBar = document.querySelector('.filters');
+    const effectBar = document.querySelector('.effects');
+    const lightbox = document.getElementById('lightbox');
+    const lbImg = document.getElementById('lbImg');
+    const lbCap = document.getElementById('lbCap');
+    const prevBtn = document.getElementById('prevBtn');
+    const nextBtn = document.getElementById('nextBtn');
+    const closeBtn = document.getElementById('closeBtn');
+
+    let currentIndex = -1;
+
+    function visibleCards(){
+      return cards.filter(c => !c.hasAttribute('hidden'));
+    }
+
+    function openLightbox(idx){
+      const vis = visibleCards();
+      if(!vis.length) return;
+      currentIndex = Math.max(0, Math.min(idx, vis.length-1));
+      const card = vis[currentIndex];
+      const img = card.querySelector('.thumb');
+      const caption = card.querySelector('figcaption')?.innerText?.trim() || '';
+      lbImg.src = img.src;
+      lbImg.alt = img.alt || caption || 'Image';
+      lbCap.textContent = caption;
+      lightbox.classList.add('open');
+      document.body.style.overflow = 'hidden';
+    }
+    function closeLightbox(){
+      lightbox.classList.remove('open');
+      document.body.style.overflow = '';
+      currentIndex = -1;
+    }
+    function showNext(delta){
+      const vis = visibleCards();
+      if(!vis.length) return;
+      currentIndex = (currentIndex + delta + vis.length) % vis.length;
+      const card = vis[currentIndex];
+      const img = card.querySelector('.thumb');
+      const caption = card.querySelector('figcaption')?.innerText?.trim() || '';
+      lbImg.style.opacity = '0';
+      setTimeout(()=>{
+        lbImg.src = img.src;
+        lbImg.alt = img.alt || caption || 'Image';
+        lbCap.textContent = caption;
+        lbImg.style.opacity = '1';
+      },120);
+    }
+
+    // Click / keyboard to open
+    cards.forEach((card,i)=>{
+      const handler = () => {
+        const vis = visibleCards();
+        const indexInVisible = vis.indexOf(card);
+        openLightbox(indexInVisible >= 0 ? indexInVisible : 0);
+      };
+      card.addEventListener('click', handler);
+      card.addEventListener('keydown', (e)=>{ if(e.key === 'Enter' || e.key === ' ') { e.preventDefault(); handler(); }});
+    });
+
+    // Lightbox controls
+    nextBtn.addEventListener('click', ()=>showNext(1));
+    prevBtn.addEventListener('click', ()=>showNext(-1));
+    closeBtn.addEventListener('click', closeLightbox);
+    lightbox.addEventListener('click', (e)=>{ if(e.target === lightbox) closeLightbox(); });
+    window.addEventListener('keydown', (e)=>{
+      if(!lightbox.classList.contains('open')) return;
+      if(e.key === 'Escape') closeLightbox();
+      else if(e.key === 'ArrowRight') showNext(1);
+      else if(e.key === 'ArrowLeft') showNext(-1);
+    });
+
+    // Category filtering
+    filterBar.addEventListener('click', (e)=>{
+      const btn = e.target.closest('.btn'); if(!btn) return;
+      filterBar.querySelectorAll('.btn').forEach(b=>b.classList.remove('active'));
+      btn.classList.add('active');
+      const filter = btn.dataset.filter;
+      cards.forEach(c=>{
+        const cat = c.dataset.category;
+        if(filter === 'all' || cat === filter) c.removeAttribute('hidden');
+        else c.setAttribute('hidden','');
+      });
+    });
+
+    // Effects toggles
+    effectBar.addEventListener('click', (e)=>{
+      const btn = e.target.closest('.btn'); if(!btn) return;
+      effectBar.querySelectorAll('.btn').forEach(b=>b.classList.remove('active'));
+      btn.classList.add('active');
+      const eff = btn.dataset.effect;
+      document.body.classList.remove('effect-grayscale','effect-sepia','effect-contrast');
+      if(eff === 'grayscale') document.body.classList.add('effect-grayscale');
+      else if(eff === 'sepia') document.body.classList.add('effect-sepia');
+      else if(eff === 'contrast') document.body.classList.add('effect-contrast');
+    });
+
+    // Basic swipe for lightbox (mobile)
+    let sx=0, sy=0;
+    lightbox.addEventListener('touchstart', (e)=>{const t=e.changedTouches[0]; sx=t.clientX; sy=t.clientY;},{passive:true});
+    lightbox.addEventListener('touchend', (e)=>{
+      const t=e.changedTouches[0];
+      const dx=t.clientX-sx, dy=t.clientY-sy;
+      if(Math.abs(dx)>40 && Math.abs(dy)<60){
+        if(dx<0) showNext(1); else showNext(-1);
+      }
+    },{passive:true});
+  })();
+</script>
+</body>
+</html>
